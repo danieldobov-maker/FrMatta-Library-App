@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.MaterialComponents.Light.DarkActionBar">
+        <item name="colorPrimary">#5D3A1A</item>
+        <item name="colorPrimaryVariant">#3E2510</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#B8860B</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+    </style>
+</resources>

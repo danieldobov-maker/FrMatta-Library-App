@@ -1,0 +1,7 @@
+.gradle/
+build/
+app/build/
+cache/
+local.properties
+app/src/main/assets/library.db
+app/src/main/assets/library.json
