@@ -1,9 +1,11 @@
 """FrMattaBooksLibrary — local web app (كتابات الأب متى المسكين ومجلة مرقس).
 
-Runs a small web server on 127.0.0.1 and opens the library in an Edge app
-window (or the default browser). Search uses the bundled SQLite FTS4 index.
-Books come from a local LibraryData folder (offline mode) or are downloaded
-from Google Drive on first use (online mode).
+Two editions (edition.json beside the program):
+  offline - books come from the LibraryData folder next to the program.
+            Can also run under IIS as a local web site (HttpPlatformHandler).
+  online  - each book is downloaded from Google Drive the first time.
+Runs a small web server on 127.0.0.1 and opens it in the default browser.
+Search uses the bundled SQLite FTS4 index.
 """
 import json
 import mimetypes
@@ -25,8 +27,9 @@ from urllib.parse import parse_qs, urlparse
 import norm
 
 APP_NAME = "FrMattaBooksLibrary"
-VERSION = "3.0"
+VERSION = "3.1"
 PORT = 47321
+IDLE_LIMIT = 300  # desktop mode: stop when no browser tab has called for 5 minutes
 CAT_FOLDER = {"books": "Fr Matta", "markos": "Markos", "about": "Fr Matta - About"}
 MONTH_ALIASES = [["يناير"], ["فبراير"], ["مارس"], ["ابريل"], ["مايو"], ["يونيو", "يونيه"],
                  ["يوليو", "يوليه"], ["اغسطس"], ["سبتمبر"], ["اكتوبر"], ["نوفمبر"], ["ديسمبر"]]
@@ -38,7 +41,63 @@ else:
     BASE = os.path.dirname(os.path.abspath(__file__))
     RES = BASE
 WEB = os.path.join(RES, "web")
-DATA = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP_NAME)
+
+
+def arg_value(name):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    return None
+
+
+# IIS (HttpPlatformHandler or ASP.NET Core Module) starts the program and gives it a port.
+IIS_PORT = os.environ.get("HTTP_PLATFORM_PORT") or os.environ.get("ASPNETCORE_PORT") or arg_value("--port")
+SERVER_MODE = bool(IIS_PORT) or "--server" in sys.argv
+
+
+def _edition():
+    for f in (os.path.join(BASE, "edition.json"), os.path.join(RES, "edition.json")):
+        try:
+            with open(f, "r", encoding="utf-8-sig") as fh:
+                e = json.load(fh).get("edition")
+            if e in ("offline", "online"):
+                return e
+        except Exception:
+            pass
+    return "online"
+
+
+EDITION = _edition()
+
+
+def _writable(d):
+    try:
+        os.makedirs(d, exist_ok=True)
+        t = os.path.join(d, ".w")
+        with open(t, "w") as f:
+            f.write("1")
+        os.remove(t)
+        return True
+    except Exception:
+        return False
+
+
+def _data_dir():
+    cands = []
+    if EDITION == "offline":
+        cands.append(os.path.join(BASE, "UserData"))  # portable: keep everything beside the program
+    if not SERVER_MODE and os.environ.get("APPDATA"):
+        cands.append(os.path.join(os.environ["APPDATA"], APP_NAME))
+    cands += [os.path.join(BASE, "UserData"),
+              os.path.join(os.environ.get("TEMP") or os.path.expanduser("~"), APP_NAME)]
+    for d in cands:
+        if _writable(d):
+            return d
+    return cands[-1]
+
+
+DATA = _data_dir()
 CACHE = os.path.join(DATA, "pdfs")
 os.makedirs(CACHE, exist_ok=True)
 
@@ -64,20 +123,24 @@ def is_library_data(d):
     return bool(d) and os.path.isdir(os.path.join(d, CAT_FOLDER["books"]))
 
 
+def _abs(p):
+    return os.path.normpath(p if os.path.isabs(p) else os.path.join(BASE, p))
+
+
 def settings():
-    """User choice (settings screen) or installer choice — whichever was made last."""
-    uf, inf = os.path.join(DATA, "settings.json"), os.path.join(BASE, "config.json")
-    found = []
-    for f in (uf, inf):
+    """Online edition: always Google Drive. Offline edition: the LibraryData folder chosen
+    in the settings screen or config.json, else the one found beside the program."""
+    if EDITION != "offline":
+        return {"mode": "online", "libraryData": ""}
+    for f in (os.path.join(DATA, "settings.json"), os.path.join(BASE, "config.json")):
         d = read_json(f)
-        if d and d.get("mode"):
-            found.append((os.path.getmtime(f), d))
-    if found:
-        return max(found, key=lambda x: x[0])[1]
-    for c in (os.path.join(BASE, "LibraryData"), os.path.join(BASE, "..", "LibraryData")):
+        if d and d.get("libraryData") and is_library_data(_abs(d["libraryData"])):
+            return {"mode": "offline", "libraryData": _abs(d["libraryData"])}
+    for c in (os.path.join(BASE, "LibraryData"), os.path.join(BASE, "..", "LibraryData"),
+              os.path.join(BASE, "..", "..", "LibraryData")):
         if is_library_data(c):
             return {"mode": "offline", "libraryData": os.path.abspath(c)}
-    return {"mode": "online", "libraryData": ""}
+    return {"mode": "offline", "libraryData": ""}
 
 
 def save_settings(s):
@@ -244,14 +307,20 @@ def pick_folder():
 SERVER = None
 
 
+ADMIN_ONLY = {"quit", "pick-folder", "open-external", "set-settings", "cache-clear"}
+
+
 def api(path, p):
     g = lambda k, d="": (p.get(k) or [d])[0]
     if path == "ping":
         return {"app": APP_NAME}
+    if SERVER_MODE and path in ADMIN_ONLY:
+        return {"error": "not available on the web site"}
     if path == "info":
         s = settings()
         counts = {c: sum(1 for d in DOCS.values() if d["cat"] == c) for c in CAT_FOLDER}
-        return {"settings": s, "libraryOk": s.get("mode") != "offline" or is_library_data(s.get("libraryData")),
+        return {"edition": EDITION, "server": SERVER_MODE,
+                "settings": s, "libraryOk": s.get("mode") != "offline" or is_library_data(s.get("libraryData")),
                 "version": VERSION, "built": META.get("built"), "pages": META.get("pages"),
                 "docs": META.get("docs"), "counts": counts}
     if path == "docs":
@@ -324,7 +393,7 @@ def api(path, p):
         d = pick_folder()
         return {"path": d, "ok": is_library_data(d)} if d else None
     if path == "set-settings":
-        save_settings({"mode": g("mode", "online"), "libraryData": g("libraryData")})
+        save_settings({"mode": EDITION, "libraryData": g("libraryData")})
         return settings()
     if path == "cache-info":
         files = [f for f in os.listdir(CACHE) if f.endswith(".pdf")]
@@ -364,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        global LAST_SEEN
+        LAST_SEEN = time.time()
         u = urlparse(self.path)
         path = u.path
         try:
@@ -373,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/pdf/"):
                 return self.send_pdf(path[5:])
             name = "index.html" if path in ("/", "") else path.lstrip("/")
+            if name == "web.config":
+                return self.send_bytes(b"not found", "text/plain", 404)
             f = os.path.normpath(os.path.join(WEB, name))
             if not f.startswith(os.path.normpath(WEB)) or not os.path.isfile(f):
                 return self.send_bytes(b"not found", "text/plain", 404)
@@ -434,42 +507,47 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # ------------------------------------------------------------------ start
-def already_running():
+LAST_SEEN = time.time()
+
+
+def already_running(port):
     try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % PORT, timeout=1.5) as r:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % port, timeout=1.5) as r:
             return APP_NAME in r.read().decode("utf-8", "replace")
     except Exception:
         return False
 
 
 def open_ui(url):
-    edge_paths = [os.path.join(os.environ.get(v, ""), r"Microsoft\Edge\Application\msedge.exe")
-                  for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
-    for e in edge_paths:
-        if os.path.isfile(e):
-            try:
-                t0 = time.time()
-                proc = subprocess.Popen([e, "--app=" + url, "--start-maximized", "--no-first-run",
-                                         "--user-data-dir=" + os.path.join(DATA, "edge")])
+    """Open the library in the default Windows browser (Chrome, Edge, Firefox...)."""
+    try:
+        os.startfile(url)  # noqa: Windows only
+    except Exception:
+        webbrowser.open(url)
 
-                def watch():
-                    proc.wait()
-                    # Window closed: stop the server (only if Edge really ran this window).
-                    if SERVER is not None and time.time() - t0 > 8:
-                        SERVER.shutdown()
-                threading.Thread(target=watch, daemon=True).start()
-                return
-            except Exception:
-                pass
-    webbrowser.open(url)
+
+def idle_watch():
+    # Desktop mode: the page calls the server every 30 s; when every tab is closed, stop.
+    while True:
+        time.sleep(15)
+        busy = any(not st.get("done") and not st.get("error") for st in list(PROGRESS.values()))
+        if not busy and time.time() - LAST_SEEN > IDLE_LIMIT:
+            SERVER.shutdown()
+            return
 
 
 def main():
+    global SERVER
+    if SERVER_MODE:
+        port = int(IIS_PORT or PORT)
+        SERVER = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        SERVER.daemon_threads = True
+        SERVER.serve_forever()
+        return
     url = "http://127.0.0.1:%d/" % PORT
-    if already_running():
+    if already_running(PORT):
         open_ui(url)
         return
-    global SERVER
     try:
         SERVER = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
@@ -482,6 +560,7 @@ def main():
     SERVER.daemon_threads = True
     if "--no-browser" not in sys.argv:
         threading.Timer(0.2, open_ui, args=(url,)).start()
+    threading.Thread(target=idle_watch, daemon=True).start()
     SERVER.serve_forever()
 
 

@@ -96,14 +96,14 @@
 <div id="settings" class="overlay hidden">
   <div class="dialog wide">
     <h3>الإعدادات — مصدر الكتب</h3>
-    <label class="opt"><input type="radio" name="mode" value="offline">
+    <label id="optOffline" class="opt"><input type="radio" name="mode" value="offline">
       <b>بدون إنترنت:</b> استخدام مجلد <code>LibraryData</code> الموجود على الجهاز</label>
-    <div class="row">
+    <div id="rowLib" class="row">
       <input id="libPath" type="text" readonly placeholder="مسار مجلد LibraryData">
       <button id="btnPick">اختيار المجلد…</button>
     </div>
     <div id="libWarn" class="warn hidden">هذا المجلد لا يحتوي على فولدر «Fr Matta». اختر مجلد LibraryData الصحيح.</div>
-    <label class="opt"><input type="radio" name="mode" value="online">
+    <label id="optOnline" class="opt"><input type="radio" name="mode" value="online">
       <b>أونلاين:</b> تنزيل الكتاب من جوجل درايف عند فتحه لأول مرة وحفظه على الجهاز</label>
     <div id="cacheInfo" class="small"></div>
     <div class="row end">
@@ -124,7 +124,8 @@
       <li><b>*</b> في آخر الكلمة: يبحث بكل الكلمات التي تبدأ بها، مثل: <code>صلي*</code></li>
       <li><b>كتب الأب متى:</b> اكتب جزءًا من العنوان للتصفية، ثم اختر الكتاب. اضغط زر «📑 الفهرس» لفتح فهرس الكتاب، ثم اكتب رقم الصفحة المكتوب في الفهرس في خانة الصفحة (مع اختيار «صفحة الكتاب») واضغط انتقال.</li>
       <li><b>مجلة مرقس كاملة:</b> صفِّ بالعنوان أو اسم الكاتب، أو افتح عددًا بالسنة والشهر والصفحة.</li>
-      <li><b>الإعدادات:</b> اختيار العمل بمجلد LibraryData على الجهاز أو التنزيل من جوجل درايف.</li>
+      <li><b>الإعدادات:</b> في النسخة بدون إنترنت: اختيار مجلد LibraryData. في النسخة الأونلاين: حذف الكتب المحفوظة.</li>
+      <li><b>إغلاق:</b> زر «إغلاق» يوقف البرنامج، ويتوقف أيضًا تلقائيًا بعد دقائق من إغلاق كل صفحات المتصفح.</li>
     </ul>
     <div class="row end"><button id="btnHelpClose" class="primary">حسنًا</button></div>
   </div>

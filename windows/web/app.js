@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const get = (path, params = {}) => {
   const qs = new URLSearchParams(params).toString();
-  return fetch('/api/' + path + (qs ? '?' + qs : '')).then(r => r.json());
+  return fetch('api/' + path + (qs ? '?' + qs : '')).then(r => r.json());
 };
 
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -34,16 +34,31 @@ async function init() {
   const years = (await loadDocs('markos')).map(d => d.year).filter(Boolean);
   $('issueYear').innerHTML = years.map(y => `<option>${y}</option>`).join('');
   $('issueMonth').innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('');
-  if (!i.libraryOk) openSettings();
+  applyEdition();
+  if (!i.libraryOk && !i.server) openSettings();
   wire();
+  // desktop mode: tell the program a tab is still open (it stops itself when all are closed)
+  if (!i.server) setInterval(() => get('ping').catch(() => {}), 30000);
   showTab('search');
+}
+
+function applyEdition() {
+  const i = state.info, offline = i.edition === 'offline';
+  // web site under IIS: no settings, no closing the program, no opening files on the server
+  for (const id of ['btnQuit', 'btnExternal', 'btnSettings']) $(id).classList.toggle('hidden', !!i.server);
+  // each edition has one source of books, so the mode choice is hidden
+  for (const r of document.querySelectorAll('input[name=mode]')) r.classList.add('hidden');
+  $('optOffline').classList.toggle('hidden', !offline);
+  $('rowLib').classList.toggle('hidden', !offline);
+  $('optOnline').classList.toggle('hidden', offline);
 }
 
 function updateBadge() {
   const s = state.info.settings;
-  $('modeBadge').textContent = s.mode === 'offline'
-    ? 'بدون إنترنت — ' + (s.libraryData || '') + (state.info.libraryOk ? '' : ' (المجلد غير موجود!)')
-    : 'أونلاين — الكتب تُنزَّل من جوجل درايف عند فتحها';
+  $('modeBadge').textContent = (s.mode === 'offline'
+    ? 'نسخة بدون إنترنت — ' + (state.info.libraryOk ? (state.info.server ? 'مجلد LibraryData' : s.libraryData)
+      : 'لم يُعثر على مجلد LibraryData!')
+    : 'نسخة أونلاين — الكتب تُنزَّل من جوجل درايف عند فتحها') + (state.info.server ? ' • موقع ويب محلي' : '');
 }
 
 async function loadDocs(cat) {
@@ -84,7 +99,7 @@ function wire() {
   $('pageMode').onchange = showPageNumber;
   $('btnToc').onclick = () => state.current && state.current.tocPage && gotoPage(state.current.tocPage);
   $('toc').onchange = () => { const p = parseInt($('toc').value, 10); if (p) gotoPage(p); };
-  $('btnWindow').onclick = () => state.current && window.open('/pdf/' + state.current.id + '#page=' + state.page, '_blank');
+  $('btnWindow').onclick = () => state.current && window.open('pdf/' + state.current.id + '#page=' + state.page, '_blank');
   $('btnExternal').onclick = () => state.current && get('open-external', { doc: state.current.id });
   $('btnSettings').onclick = openSettings;
   $('btnHelp').onclick = () => $('help').classList.remove('hidden');
@@ -254,7 +269,7 @@ function gotoPage(p) {
   state.page = p;
   showPageNumber();
   // a changing query string forces the PDF viewer to jump even inside the same file
-  $('pdf').src = '/pdf/' + state.current.id + '?n=' + (++navNonce) + '#page=' + p;
+  $('pdf').src = 'pdf/' + state.current.id + '?n=' + (++navNonce) + '#page=' + p;
 }
 
 async function loadToc(docId) {
@@ -301,11 +316,10 @@ function wireSettings() {
     if (!r) return;
     $('libPath').value = r.path;
     $('libWarn').classList.toggle('hidden', r.ok);
-    document.querySelector('input[name=mode][value=offline]').checked = true;
   };
   $('btnCancel').onclick = () => $('settings').classList.add('hidden');
   $('btnSave').onclick = async () => {
-    const mode = document.querySelector('input[name=mode]:checked').value;
+    const mode = state.info.edition === 'offline' ? 'offline' : 'online';
     if (mode === 'offline' && !$('libPath').value) return alert('اختر مجلد LibraryData أولًا');
     await get('set-settings', { mode, libraryData: $('libPath').value });
     state.info = await get('info');
@@ -325,7 +339,6 @@ function wireSettings() {
 
 async function openSettings() {
   const s = state.info.settings;
-  document.querySelector(`input[name=mode][value=${s.mode === 'offline' ? 'offline' : 'online'}]`).checked = true;
   $('libPath').value = s.libraryData || '';
   $('libWarn').classList.toggle('hidden', s.mode !== 'offline' || state.info.libraryOk);
   showCacheInfo();
