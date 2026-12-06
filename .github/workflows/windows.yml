@@ -69,7 +69,7 @@ jobs:
           python-version: '3.12'
 
       - name: Check SQLite full-text search
-        run: python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('create virtual table t using fts4(content=\"\", b)'); print('FTS4 OK', sqlite3.sqlite_version)"
+        run: python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('create virtual table t using fts4(b)'); print('FTS4 OK', sqlite3.sqlite_version)"
 
       - name: Build program (PyInstaller)
         working-directory: windows
