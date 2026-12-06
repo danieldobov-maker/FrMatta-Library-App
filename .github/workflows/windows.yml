@@ -1,0 +1,104 @@
+name: Build Windows app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths: [ 'windows/**', 'tools/**', '.github/workflows/windows.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q poppler-utils python3-requests python3-openpyxl python3-pil innoextract icoutils
+          /usr/bin/python3 -m pip install --user --break-system-packages -q pypdf
+          mkdir -p cache/text
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/text
+          key: pdftext-${{ github.run_id }}
+          restore-keys: pdftext-
+
+      - name: Build search index from Google Drive
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: /usr/bin/python3 tools/build_index.py
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache/text
+          key: pdftext-${{ github.run_id }}
+
+      - name: Take the icon of the old program
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: /usr/bin/python3 tools/extract_icon.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windata
+          path: |
+            app/src/main/assets/library.db
+            windows/build/icon.ico
+            windows/web/icon.png
+
+  windows:
+    needs: data
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windata
+          path: .
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check SQLite full-text search
+        run: python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute('create virtual table t using fts4(content=\"\", b)'); print('FTS4 OK', sqlite3.sqlite_version)"
+
+      - name: Build program (PyInstaller)
+        working-directory: windows
+        run: |
+          pip install -q pyinstaller
+          pyinstaller --noconfirm --onedir --windowed --name FrMattaBooksLibrary --icon build/icon.ico --add-data "web;web" server.py
+          New-Item -ItemType Directory -Force data | Out-Null
+          Copy-Item ../app/src/main/assets/library.db data/library.db
+
+      - name: Build installer (Inno Setup)
+        working-directory: windows
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /DAppVersion=3.0.${{ github.run_number }} installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem output
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FrMattaBooksLibrarySetup
+          path: windows/output/*.exe
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-3.0.${{ github.run_number }}
+          name: FrMattaBooksLibrary for Windows 3.0.${{ github.run_number }}
+          make_latest: false
+          body: |
+            كتابات الأب متى المسكين ومجلة مرقس — نسخة ويندوز (تطبيق ويب محلي)
+            حمّل ملف FrMattaBooksLibrarySetup وشغّله، واختر أثناء التثبيت: بدون إنترنت (مجلد LibraryData) أو أونلاين (جوجل درايف).
+          files: windows/output/*.exe
