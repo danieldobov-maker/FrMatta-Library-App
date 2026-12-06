@@ -1,0 +1,78 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project files (first run only)
+        run: |
+          if [ -f bootstrap.zip ]; then
+            unzip -o bootstrap.zip
+            git rm -q bootstrap.zip
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Unpack project files"
+            git push
+          fi
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q poppler-utils python3-requests python3-openpyxl
+          mkdir -p cache/text
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache/text
+          key: pdftext-${{ github.run_id }}
+          restore-keys: pdftext-
+
+      - name: Build search index from Google Drive
+        run: /usr/bin/python3 tools/build_index.py
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache/text
+          key: pdftext-${{ github.run_id }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk FrMattaLibrary-1.0.${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FrMattaLibrary-apk
+          path: FrMattaLibrary-*.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: FrMattaLibrary 1.0.${{ github.run_number }}
+          files: FrMattaLibrary-*.apk
