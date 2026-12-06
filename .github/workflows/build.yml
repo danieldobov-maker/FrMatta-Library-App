@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ 'windows/**', '.github/workflows/windows.yml', 'README.md' ]
   workflow_dispatch:
 
 permissions:
@@ -43,6 +44,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q poppler-utils python3-requests python3-openpyxl
+          /usr/bin/python3 -m pip install --user --break-system-packages -q pypdf
           mkdir -p cache/text
 
       - uses: actions/cache/restore@v4
