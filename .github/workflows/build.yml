@@ -27,6 +27,18 @@ jobs:
             git push
           fi
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compile app (quick check before the long indexing)
+        run: gradle --no-daemon compileReleaseKotlin
+
       - name: Install tools
         run: |
           sudo apt-get update -q
@@ -40,6 +52,8 @@ jobs:
           restore-keys: pdftext-
 
       - name: Build search index from Google Drive
+        env:
+          PYTHONUNBUFFERED: '1'
         run: /usr/bin/python3 tools/build_index.py
 
       - uses: actions/cache/save@v4
@@ -47,15 +61,6 @@ jobs:
         with:
           path: cache/text
           key: pdftext-${{ github.run_id }}
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       - name: Build APK
         env:
