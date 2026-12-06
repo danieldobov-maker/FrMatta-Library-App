@@ -62,8 +62,12 @@
   <section id="viewer">
     <div id="viewerBar" class="bar hidden">
       <div id="docTitle" class="doc-title"></div>
-      <select id="toc" class="hidden"><option value="">الفهرس</option></select>
-      <span class="small">صفحة</span>
+      <button id="btnToc" class="hidden" title="فتح صفحة فهرس الكتاب">📑 الفهرس</button>
+      <select id="toc" class="hidden"><option value="">العلامات</option></select>
+      <select id="pageMode" class="hidden" title="نوع رقم الصفحة">
+        <option value="printed">صفحة الكتاب</option>
+        <option value="file">صفحة الملف</option>
+      </select>
       <input id="pageInput" type="number" min="1" style="width:70px">
       <span id="pageCount" class="small"></span>
       <button id="btnGo">انتقال</button>
@@ -118,7 +122,7 @@
       <li><b>بحث في النص:</b> يبحث داخل نص جميع الصفحات خلال جزء من الثانية. اضغط على النتيجة لفتح الصفحة.</li>
       <li><b>عبارة مطابقة:</b> الكلمات متتالية بنفس الترتيب. بدونها تظهر الصفحات التي تحتوي على كل الكلمات.</li>
       <li><b>*</b> في آخر الكلمة: يبحث بكل الكلمات التي تبدأ بها، مثل: <code>صلي*</code></li>
-      <li><b>كتب الأب متى:</b> اكتب جزءًا من العنوان للتصفية، ثم اختر الكتاب. استخدم قائمة «الفهرس» للانتقال إلى فصل.</li>
+      <li><b>كتب الأب متى:</b> اكتب جزءًا من العنوان للتصفية، ثم اختر الكتاب. اضغط زر «📑 الفهرس» لفتح فهرس الكتاب، ثم اكتب رقم الصفحة المكتوب في الفهرس في خانة الصفحة (مع اختيار «صفحة الكتاب») واضغط انتقال.</li>
       <li><b>مجلة مرقس كاملة:</b> صفِّ بالعنوان أو اسم الكاتب، أو افتح عددًا بالسنة والشهر والصفحة.</li>
       <li><b>الإعدادات:</b> اختيار العمل بمجلد LibraryData على الجهاز أو التنزيل من جوجل درايف.</li>
     </ul>

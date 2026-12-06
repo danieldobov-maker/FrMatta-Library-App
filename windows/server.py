@@ -101,7 +101,12 @@ def has_table(name):
     return bool(q("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (name,)))
 
 
-DOCS = {d["id"]: d for d in q("SELECT id,cat,title,drive_id AS driveId,file,size,pages,year FROM docs ORDER BY id")}
+if has_table("docinfo"):
+    DOCS = {d["id"]: d for d in q("SELECT d.id,d.cat,d.title,d.drive_id AS driveId,d.file,d.size,d.pages,d.year,"
+                                    "i.toc_page AS tocPage,i.page_offset AS pageOffset "
+                                    "FROM docs d LEFT JOIN docinfo i ON i.doc=d.id ORDER BY d.id")}
+else:
+    DOCS = {d["id"]: d for d in q("SELECT id,cat,title,drive_id AS driveId,file,size,pages,year FROM docs ORDER BY id")}
 META = {r["k"]: r["v"] for r in q("SELECT k,v FROM meta")}
 HAS_ALIST = has_table("alist")
 HAS_OUTLINE = has_table("outline")
@@ -299,10 +304,12 @@ def api(path, p):
         if not doc:
             return {"error": "unknown"}
         if doc_path(doc):
-            return {"ready": True, "title": doc["title"], "pages": doc["pages"]}
+            return {"ready": True, "title": doc["title"], "pages": doc["pages"],
+                    "tocPage": doc.get("tocPage"), "pageOffset": doc.get("pageOffset")}
         st = start_download(doc)
         note = "الملف غير موجود في مجلد LibraryData، يتم تنزيله من جوجل درايف." if settings().get("mode") == "offline" else None
-        return {"ready": False, "note": note, "title": doc["title"], "pages": doc["pages"], **st}
+        return {"ready": False, "note": note, "title": doc["title"], "pages": doc["pages"],
+                "tocPage": doc.get("tocPage"), "pageOffset": doc.get("pageOffset"), **st}
     if path == "progress":
         doc = DOCS.get(int(g("doc", "0")))
         st = PROGRESS.get(doc["id"]) if doc else None

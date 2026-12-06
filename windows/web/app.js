@@ -79,8 +79,10 @@ function wire() {
     const r = await get('issue', { year: $('issueYear').value, month: $('issueMonth').value, page: $('issuePage').value || 1 });
     if (r) openDoc(r.docId, r.page);
   };
-  $('btnGo').onclick = () => gotoPage(parseInt($('pageInput').value, 10));
-  $('pageInput').onkeydown = e => { if (e.key === 'Enter') gotoPage(parseInt($('pageInput').value, 10)); };
+  $('btnGo').onclick = () => gotoTyped(parseInt($('pageInput').value, 10));
+  $('pageInput').onkeydown = e => { if (e.key === 'Enter') gotoTyped(parseInt($('pageInput').value, 10)); };
+  $('pageMode').onchange = showPageNumber;
+  $('btnToc').onclick = () => state.current && state.current.tocPage && gotoPage(state.current.tocPage);
   $('toc').onchange = () => { const p = parseInt($('toc').value, 10); if (p) gotoPage(p); };
   $('btnWindow').onclick = () => state.current && window.open('/pdf/' + state.current.id + '#page=' + state.page, '_blank');
   $('btnExternal').onclick = () => state.current && get('open-external', { doc: state.current.id });
@@ -224,7 +226,10 @@ async function openDoc(docId, page) {
     if (d) d.available = true;
   }
   const same = state.current && state.current.id === docId;
-  state.current = { id: docId, title: r.title, pages: r.pages };
+  state.current = { id: docId, title: r.title, pages: r.pages, tocPage: r.tocPage, offset: r.pageOffset };
+  $('btnToc').classList.toggle('hidden', !r.tocPage);
+  $('pageMode').classList.toggle('hidden', r.pageOffset == null);
+  $('pageMode').value = r.pageOffset == null ? 'file' : 'printed';
   $('docTitle').textContent = r.title;
   $('pageCount').textContent = r.pages ? 'من ' + r.pages : '';
   $('viewerBar').classList.remove('hidden');
@@ -234,11 +239,20 @@ async function openDoc(docId, page) {
   gotoPage(page || 1);
 }
 
+function printedMode() { return state.current && state.current.offset != null && $('pageMode').value === 'printed'; }
+function showPageNumber() {
+  $('pageInput').value = printedMode() ? state.page - state.current.offset : state.page;
+}
+function gotoTyped(n) {
+  if (!state.current || !n) return;
+  gotoPage(printedMode() ? n + state.current.offset : n);
+}
+
 function gotoPage(p) {
   if (!state.current || !p) return;
   if (state.current.pages) p = Math.min(Math.max(1, p), state.current.pages);
   state.page = p;
-  $('pageInput').value = p;
+  showPageNumber();
   // a changing query string forces the PDF viewer to jump even inside the same file
   $('pdf').src = '/pdf/' + state.current.id + '?n=' + (++navNonce) + '#page=' + p;
 }
@@ -246,7 +260,7 @@ function gotoPage(p) {
 async function loadToc(docId) {
   const toc = $('toc');
   const items = await get('outline', { doc: docId });
-  toc.innerHTML = '<option value="">الفهرس</option>';
+  toc.innerHTML = '<option value="">العلامات</option>';
   for (const o of items.slice(0, 3000)) {
     const opt = el('option', null, '  '.repeat(Math.min(o.level, 4)) + o.title + ' — ' + o.page);
     opt.value = o.page;

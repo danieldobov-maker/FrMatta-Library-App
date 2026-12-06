@@ -94,6 +94,40 @@ def month_index(s):
     return -1
 
 
+def page_offset(pages):
+    """PDF page minus printed page number (most common value), or None."""
+    from collections import Counter
+    votes = Counter()
+    for i, t in enumerate(pages, 1):
+        lines = [l for l in t.split("\n") if l.strip()]
+        for l in lines[:2] + lines[-2:]:
+            if len(l) > 70:
+                continue
+            toks = map_chars(l).split()
+            for tok in (toks[:1] + toks[-1:]):
+                if tok.isdigit() and 0 < int(tok) <= len(pages) + 20:
+                    votes[i - int(tok)] += 1
+    if not votes:
+        return None
+    off, n = votes.most_common(1)[0]
+    return off if n >= max(5, len(pages) // 10) else None
+
+
+def toc_page(pages):
+    """First page that looks like the book's table of contents (الفهرس / المحتويات)."""
+    n = len(pages)
+    cand = list(range(min(n, 15))) + list(range(max(0, n - 30), n))
+    for i in sorted(set(cand)):
+        lines = [l for l in pages[i].split("\n") if l.strip()]
+        head = map_chars(" ".join(lines[:4]))
+        if "فهرس" in head or "محتويات" in head:
+            numbered = sum(1 for l in lines if map_chars(l).split()[-1:] and map_chars(l).split()[-1].isdigit()
+                           or map_chars(l).split()[:1] and map_chars(l).split()[0].isdigit())
+            if numbered >= 4:
+                return i + 1
+    return None
+
+
 def stem(w):
     if w in ALLAH:
         return "الله"
@@ -301,6 +335,7 @@ def main():
         CREATE TABLE articles(id INTEGER PRIMARY KEY, year INTEGER, month TEXT, mpage TEXT,
                               title TEXT, doc INTEGER, page INTEGER, found INTEGER);
         CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
+        CREATE TABLE docinfo(doc INTEGER PRIMARY KEY, toc_page INTEGER, page_offset INTEGER);
         CREATE TABLE outline(id INTEGER PRIMARY KEY, doc INTEGER, level INTEGER, title TEXT, page INTEGER);
         CREATE TABLE alist(id INTEGER PRIMARY KEY, kind TEXT, year INTEGER, month TEXT, mpage TEXT,
                            title TEXT, author TEXT, doc INTEGER, page INTEGER, found INTEGER);
@@ -310,6 +345,7 @@ def main():
     docs.sort(key=lambda d: (order[d["cat"]], d["sort"], d["title"]))
     bodies_by_year = {}
     month_starts = {}
+    stats = {"offset": 0, "toc": 0}
     total_pages = empty_pages = failed = 0
     for n, d in enumerate(docs, 1):
         print("[%d/%d] %s" % (n, len(docs), d["file"]))
@@ -334,6 +370,11 @@ def main():
             pc = db.execute("INSERT INTO pages(doc,page,z) VALUES(?,?,?)",
                             (doc_id, i, zlib.compress(text.encode("utf-8"), 9)))
             db.execute("INSERT INTO fts(docid, body) VALUES(?,?)", (pc.lastrowid, body))
+        if d["cat"] != "markos":
+            off, tp = page_offset(data["pages"]), toc_page(data["pages"])
+            db.execute("INSERT INTO docinfo VALUES(?,?,?)", (doc_id, tp, off))
+            stats["offset"] += off is not None
+            stats["toc"] += tp is not None
         for (lvl, ot, op) in data.get("outline", []):
             db.execute("INSERT INTO outline(doc,level,title,page) VALUES(?,?,?,?)", (doc_id, lvl, ot, op))
         if d["cat"] == "markos" and d["year"]:
@@ -349,6 +390,7 @@ def main():
             sample = next((p for p in data["pages"] if len(p) > 200), "")
             print("  sample text:", sample[:300].replace("\n", " / "))
 
+    print("books with printed page numbers: %d, with a table of contents page: %d" % (stats["offset"], stats["toc"]))
     # Article lists: find each article's page inside its year volume.
     print("volumes with month bookmarks: %d / %d" % (len(month_starts), len(bodies_by_year)))
 
