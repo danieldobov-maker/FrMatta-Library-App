@@ -79,26 +79,44 @@ jobs:
           New-Item -ItemType Directory -Force data | Out-Null
           Copy-Item ../app/src/main/assets/library.db data/library.db
 
-      - name: Build installer (Inno Setup)
+      - name: Offline version (portable ZIP, can also run under IIS)
+        working-directory: windows
+        run: |
+          $v = "3.1.${{ github.run_number }}"
+          $dir = "offline-build\FrMattaBooksLibrary"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item dist\FrMattaBooksLibrary\* $dir -Recurse
+          Copy-Item data\library.db $dir
+          Copy-Item offline\* $dir
+          New-Item -ItemType Directory -Force output | Out-Null
+          Compress-Archive -Path $dir -DestinationPath "output\FrMattaBooksLibrary-Offline-$v.zip" -CompressionLevel Optimal
+
+      - name: Online version (installer, Inno Setup)
         working-directory: windows
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /DAppVersion=3.0.${{ github.run_number }} installer.iss
+          & $iscc /DAppVersion=3.1.${{ github.run_number }} installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem output
 
       - uses: actions/upload-artifact@v4
         with:
-          name: FrMattaBooksLibrarySetup
-          path: windows/output/*.exe
+          name: FrMattaBooksLibrary-Windows
+          path: windows/output/*
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-3.0.${{ github.run_number }}
-          name: FrMattaBooksLibrary for Windows 3.0.${{ github.run_number }}
+          tag_name: windows-3.1.${{ github.run_number }}
+          name: FrMattaBooksLibrary for Windows 3.1.${{ github.run_number }}
           make_latest: false
           body: |
-            كتابات الأب متى المسكين ومجلة مرقس — نسخة ويندوز (تطبيق ويب محلي)
-            حمّل ملف FrMattaBooksLibrarySetup وشغّله، واختر أثناء التثبيت: بدون إنترنت (مجلد LibraryData) أو أونلاين (جوجل درايف).
-          files: windows/output/*.exe
+            كتابات الأب متى المسكين ومجلة مرقس — نسخة ويندوز (تفتح في المتصفح الافتراضي)
+
+            **1) النسخة بدون إنترنت — FrMattaBooksLibrary-Offline-….zip**
+            فك الضغط وضع فولدر FrMattaBooksLibrary بجوار فولدر LibraryData، ثم شغّل FrMattaBooksLibrary.exe.
+            لتشغيلها كموقع ويب محلي على IIS: شغّل Setup-IIS.bat (التفاصيل في README.txt).
+
+            **2) النسخة الأونلاين — FrMattaBooksLibrary-Online-Setup-….exe**
+            ثبّتها وشغّلها؛ كل كتاب يُنزَّل من جوجل درايف عند فتحه لأول مرة ويُحفظ على الجهاز.
+          files: windows/output/*
