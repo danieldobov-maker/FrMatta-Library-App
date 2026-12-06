@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>كتابات الأب متى المسكين ومجلة مرقس</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.png">
+</head>
+<body>
+<header>
+  <img src="icon.png" class="logo" alt="">
+  <div class="titles">
+    <h1>كتابات الأب متى المسكين ومجلة مرقس</h1>
+    <div id="modeBadge" class="badge"></div>
+  </div>
+  <div class="spacer"></div>
+  <button id="btnSettings" class="ghost">⚙ الإعدادات</button>
+  <button id="btnHelp" class="ghost">؟ مساعدة</button>
+  <button id="btnQuit" class="ghost" title="إغلاق البرنامج">✕ إغلاق</button>
+</header>
+
+<nav id="tabs">
+  <button data-tab="search" class="active">🔍 بحث في النص</button>
+  <button data-tab="books">كتب الأب متى</button>
+  <button data-tab="frmatta">مقالاته في مجلة مرقس</button>
+  <button data-tab="frmatta_en">مقالاته بالإنجليزية</button>
+  <button data-tab="markos">مجلة مرقس كاملة</button>
+  <button data-tab="fathers">مقالات الآباء</button>
+  <button data-tab="about">كُتب عن الأب متى</button>
+</nav>
+
+<main>
+  <section id="side">
+    <div id="searchBar" class="bar">
+      <input id="q" type="search" placeholder="اكتب كلمة أو عبارة للبحث في جميع الكتب والمجلات" autofocus>
+      <button id="btnSearch" class="primary">بحث</button>
+    </div>
+    <div id="searchOpts" class="bar small">
+      <label><input type="checkbox" id="phrase"> عبارة مطابقة</label>
+      <select id="scope">
+        <option value="">كل المكتبة</option>
+        <option value="books">كتب الأب متى</option>
+        <option value="markos">مجلة مرقس</option>
+        <option value="about">كتب عن الأب متى</option>
+      </select>
+    </div>
+    <div id="filterBar" class="bar hidden">
+      <input id="filter" type="search" placeholder="تصفية بالعنوان">
+    </div>
+    <div id="issueBar" class="bar small hidden">
+      <span>فتح عدد:</span>
+      <select id="issueYear"></select>
+      <select id="issueMonth"></select>
+      <input id="issuePage" type="number" min="1" placeholder="الصفحة" style="width:70px">
+      <button id="btnIssue">فتح</button>
+    </div>
+    <div id="status" class="status"></div>
+    <div id="list" class="list"></div>
+  </section>
+
+  <section id="viewer">
+    <div id="viewerBar" class="bar hidden">
+      <div id="docTitle" class="doc-title"></div>
+      <select id="toc" class="hidden"><option value="">الفهرس</option></select>
+      <span class="small">صفحة</span>
+      <input id="pageInput" type="number" min="1" style="width:70px">
+      <span id="pageCount" class="small"></span>
+      <button id="btnGo">انتقال</button>
+      <button id="btnWindow" title="فتح في نافذة مستقلة">⧉</button>
+      <button id="btnExternal" title="فتح ببرنامج PDF على الجهاز">↗ برنامج خارجي</button>
+    </div>
+    <div id="welcome" class="welcome">
+      <img src="icon.png" alt="">
+      <h2>كتابات الأب متى المسكين ومجلة مرقس</h2>
+      <p id="welcomeInfo"></p>
+      <p class="small">ابحث عن أي كلمة أو عبارة، أو اختر كتابًا أو مقالًا من القوائم.<br>
+      البحث يتجاهل التشكيل والهمزات و«ال» التعريف. أضف * في آخر الكلمة للبحث ببدايتها.</p>
+    </div>
+    <iframe id="pdf" class="hidden" title="PDF"></iframe>
+  </section>
+</main>
+
+<div id="overlay" class="overlay hidden">
+  <div class="dialog">
+    <h3 id="ovTitle"></h3>
+    <div class="progress"><div id="ovBar"></div></div>
+    <div id="ovText" class="small"></div>
+  </div>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <div class="dialog wide">
+    <h3>الإعدادات — مصدر الكتب</h3>
+    <label class="opt"><input type="radio" name="mode" value="offline">
+      <b>بدون إنترنت:</b> استخدام مجلد <code>LibraryData</code> الموجود على الجهاز</label>
+    <div class="row">
+      <input id="libPath" type="text" readonly placeholder="مسار مجلد LibraryData">
+      <button id="btnPick">اختيار المجلد…</button>
+    </div>
+    <div id="libWarn" class="warn hidden">هذا المجلد لا يحتوي على فولدر «Fr Matta». اختر مجلد LibraryData الصحيح.</div>
+    <label class="opt"><input type="radio" name="mode" value="online">
+      <b>أونلاين:</b> تنزيل الكتاب من جوجل درايف عند فتحه لأول مرة وحفظه على الجهاز</label>
+    <div id="cacheInfo" class="small"></div>
+    <div class="row end">
+      <button id="btnClearCache">حذف الملفات المحفوظة</button>
+      <span class="spacer"></span>
+      <button id="btnCancel">إلغاء</button>
+      <button id="btnSave" class="primary">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<div id="help" class="overlay hidden">
+  <div class="dialog wide">
+    <h3>مساعدة</h3>
+    <ul>
+      <li><b>بحث في النص:</b> يبحث داخل نص جميع الصفحات خلال جزء من الثانية. اضغط على النتيجة لفتح الصفحة.</li>
+      <li><b>عبارة مطابقة:</b> الكلمات متتالية بنفس الترتيب. بدونها تظهر الصفحات التي تحتوي على كل الكلمات.</li>
+      <li><b>*</b> في آخر الكلمة: يبحث بكل الكلمات التي تبدأ بها، مثل: <code>صلي*</code></li>
+      <li><b>كتب الأب متى:</b> اكتب جزءًا من العنوان للتصفية، ثم اختر الكتاب. استخدم قائمة «الفهرس» للانتقال إلى فصل.</li>
+      <li><b>مجلة مرقس كاملة:</b> صفِّ بالعنوان أو اسم الكاتب، أو افتح عددًا بالسنة والشهر والصفحة.</li>
+      <li><b>الإعدادات:</b> اختيار العمل بمجلد LibraryData على الجهاز أو التنزيل من جوجل درايف.</li>
+    </ul>
+    <div class="row end"><button id="btnHelpClose" class="primary">حسنًا</button></div>
+  </div>
+</div>
+
+<script src="norm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

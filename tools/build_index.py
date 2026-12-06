@@ -26,6 +26,14 @@ FOLDERS = {
 }
 FIHRIS_ID = "1do9kp10x6eZgypG51314ziA2iE8VpTDV"     # fihris.xlsx
 ARTICLES_ID = "1uYBhAqKbG9Q-ltSMMnt5rOKmK_aLFMYn"   # frmattaArticales.xlsx
+LISTS = [  # article lists shown in the apps: kind, Drive id of the xlsx
+    ("frmatta", ARTICLES_ID),
+    ("frmatta_en", "1mER2I41Gj133rydVkz5Xw5x2vM9cz7ZV"),  # frmattaArticalesEN.xlsx
+    ("markos", "1ACByMbVHaoVUTyT-mJG5-4UtmyE5fVS8"),      # markos.xlsx (whole magazine)
+    ("fathers", "170EK58fujGSq8MLSrAzPIxRYkTDNz6ES"),     # fathers.xlsx
+]
+MONTH_ALIASES = [["يناير"], ["فبراير", "فبراير"], ["مارس"], ["ابريل"], ["مايو"], ["يونيو", "يونيه"],
+                 ["يوليو", "يوليه"], ["اغسطس"], ["سبتمبر"], ["اكتوبر"], ["نوفمبر"], ["ديسمبر"]]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -76,6 +84,14 @@ def map_chars(s):
         else:
             out.append(" ")
     return "".join(out)
+
+
+def month_index(s):
+    w = map_chars(s or "")
+    for i, al in enumerate(MONTH_ALIASES):
+        if any(a in w for a in al):
+            return i
+    return -1
 
 
 def stem(w):
@@ -160,21 +176,55 @@ def extract(pdf):
     return [clean_page(x) for x in pages]
 
 
+def extract_outline(pdf):
+    """Bookmarks as [[level, title, page], ...] (page is 1-based)."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return None  # pypdf missing: don't cache, a later build with pypdf will fill it in
+    try:
+        reader = PdfReader(pdf)
+        out = []
+
+        def walk(items, level):
+            for it in items:
+                if isinstance(it, list):
+                    walk(it, level + 1)
+                    continue
+                try:
+                    pg = reader.get_destination_page_number(it) + 1
+                    title = str(it.title or "").strip()
+                    if title and pg > 0:
+                        out.append([level, title, pg])
+                except Exception:
+                    pass
+        walk(reader.outline, 0)
+        return out
+    except Exception as e:
+        print("  outline error:", e)
+        return []
+
+
 def get_text(item):
-    """Return {'pages': [...], 'size': n} for a Drive PDF, using the cache."""
+    """Return {'pages': [...], 'size': n, 'outline': [...]} for a Drive PDF, using the cache."""
     cf = os.path.join(CACHE, item["id"] + ".json.gz")
     if os.path.exists(cf):
         with gzip.open(cf, "rt", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        if "outline" in data:
+            return data
     tmp = os.path.join(TMP, item["id"] + ".pdf")
     t0 = time.time()
     size = download(item["id"], tmp)
     pages = extract(tmp)
+    outline = extract_outline(tmp)
     os.remove(tmp)
     data = {"pages": pages, "size": size}
+    if outline is not None:
+        data["outline"] = outline
     with gzip.open(cf, "wt", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    print("  %s: %d pages, %.1f MB, %.0fs" % (item["title"], len(pages), size / 1048576, time.time() - t0))
+    print("  %s: %d pages, %s bookmarks, %.1f MB, %.0fs" % (item["title"], len(pages), len(outline) if outline is not None else "no", size / 1048576, time.time() - t0))
     return data
 
 
@@ -207,11 +257,18 @@ def main():
             fihris[as_int(r[0])] = str(r[1]).strip()
     print("fihris titles:", len(fihris))
 
-    articles = []
-    for r in read_xlsx(ARTICLES_ID)[1:]:
-        if len(r) >= 4 and as_int(r[0]) and r[3]:
-            articles.append((as_int(r[0]), str(r[1] or "").strip(), str(r[2] or "").strip(), str(r[3]).strip()))
-    print("markos articles:", len(articles))
+    lists = {}
+    for kind, fid in LISTS:
+        rows = []
+        for r in read_xlsx(fid)[1:]:
+            if len(r) >= 4 and as_int(r[0]) and r[3]:
+                mp = r[2]
+                if isinstance(mp, float) and mp.is_integer():
+                    mp = int(mp)
+                rows.append((as_int(r[0]), str(r[1] or "").strip(), str(mp if mp is not None else "").strip(),
+                             str(r[3]).strip(), str(r[4]).strip() if len(r) > 4 and r[4] else ""))
+        lists[kind] = rows
+        print("list %s: %d articles" % (kind, len(rows)))
 
     docs = []
     for cat, fid in FOLDERS.items():
@@ -244,11 +301,15 @@ def main():
         CREATE TABLE articles(id INTEGER PRIMARY KEY, year INTEGER, month TEXT, mpage TEXT,
                               title TEXT, doc INTEGER, page INTEGER, found INTEGER);
         CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
+        CREATE TABLE outline(id INTEGER PRIMARY KEY, doc INTEGER, level INTEGER, title TEXT, page INTEGER);
+        CREATE TABLE alist(id INTEGER PRIMARY KEY, kind TEXT, year INTEGER, month TEXT, mpage TEXT,
+                           title TEXT, author TEXT, doc INTEGER, page INTEGER, found INTEGER);
     """)
 
     order = {"books": 0, "markos": 1, "about": 2}
     docs.sort(key=lambda d: (order[d["cat"]], d["sort"], d["title"]))
     bodies_by_year = {}
+    month_starts = {}
     total_pages = empty_pages = failed = 0
     for n, d in enumerate(docs, 1):
         print("[%d/%d] %s" % (n, len(docs), d["file"]))
@@ -273,31 +334,60 @@ def main():
             pc = db.execute("INSERT INTO pages(doc,page,z) VALUES(?,?,?)",
                             (doc_id, i, zlib.compress(text.encode("utf-8"), 9)))
             db.execute("INSERT INTO fts(docid, body) VALUES(?,?)", (pc.lastrowid, body))
+        for (lvl, ot, op) in data.get("outline", []):
+            db.execute("INSERT INTO outline(doc,level,title,page) VALUES(?,?,?,?)", (doc_id, lvl, ot, op))
         if d["cat"] == "markos" and d["year"]:
             bodies_by_year[d["year"]] = (doc_id, bodies)
+            starts = {}
+            for (lvl, ot, op) in data.get("outline", []):
+                mi = month_index(ot)
+                if mi >= 0 and mi not in starts:
+                    starts[mi] = op
+            if len(starts) >= 3:
+                month_starts[d["year"]] = starts
         if n == 1 and data["pages"]:
             sample = next((p for p in data["pages"] if len(p) > 200), "")
             print("  sample text:", sample[:300].replace("\n", " / "))
 
-    # Markos articles by Fr. Matta: find the page in the year volume.
-    found = 0
-    for (year, month, mpage, title) in articles:
-        doc_id, page, ok = None, 0, 0
-        if year in bodies_by_year:
-            doc_id, bodies = bodies_by_year[year]
-            mi = MONTHS.index(month) if month in MONTHS else 0
-            expected = int(mi / 12.0 * len(bodies))
-            needle = " ".join(norm_words(title)[:4])
-            hits = [i for i, b in enumerate(bodies) if needle and needle in b]
-            if hits:
-                page = min(hits, key=lambda i: abs(i - expected)) + 1
-                ok = 1
-                found += 1
-            else:
-                page = expected + 1
-        db.execute("INSERT INTO articles(year,month,mpage,title,doc,page,found) VALUES(?,?,?,?,?,?,?)",
-                   (year, month, mpage, title, doc_id, page, ok))
-    print("articles located in volumes: %d / %d" % (found, len(articles)))
+    # Article lists: find each article's page inside its year volume.
+    print("volumes with month bookmarks: %d / %d" % (len(month_starts), len(bodies_by_year)))
+
+    def locate(year, month, mpage, title):
+        if year not in bodies_by_year:
+            return None, 0, 0
+        doc_id, bodies = bodies_by_year[year]
+        n = max(1, len(bodies))
+        mi = month_index(month)
+        mp = as_int(mpage) or 0
+        starts = month_starts.get(year, {})
+        if mi in starts:
+            expected = starts[mi] - 1 + max(0, mp - 1)
+        elif mi >= 0:
+            expected = int(mi * n / 12.0) + max(0, mp - 1)
+        else:
+            expected = 0
+        expected = min(max(expected, 0), n - 1)
+        words = norm_words(title)[:4]
+        needle = " ".join(words)
+        hits = [i for i, b in enumerate(bodies) if b and needle in b] if len(needle) >= 4 else []
+        if hits:
+            best = min(hits, key=lambda i: abs(i - expected))
+            if mi in starts and abs(best - expected) > 6:
+                return doc_id, expected + 1, 1
+            return doc_id, best + 1, 1
+        return doc_id, expected + 1, (1 if mi in starts else 0)
+
+    for kind, rows in lists.items():
+        found = 0
+        for (year, month, mpage, title, author) in rows:
+            doc_id, page, ok = locate(year, month, mpage, title)
+            found += ok
+            db.execute("INSERT INTO alist(kind,year,month,mpage,title,author,doc,page,found) VALUES(?,?,?,?,?,?,?,?,?)",
+                       (kind, year, month, mpage, title, author, doc_id, page, ok))
+            if kind == "frmatta":  # table used by the Android app
+                db.execute("INSERT INTO articles(year,month,mpage,title,doc,page,found) VALUES(?,?,?,?,?,?,?)",
+                           (year, month, mpage, title, doc_id, page, ok))
+        print("list %s: located %d / %d" % (kind, found, len(rows)))
 
     db.execute("INSERT INTO fts(fts) VALUES('optimize')")
     for k, v in (("built", time.strftime("%Y-%m-%d")), ("docs", str(len(docs) - failed)),

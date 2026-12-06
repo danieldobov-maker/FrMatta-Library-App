@@ -5,3 +5,10 @@ cache/
 local.properties
 app/src/main/assets/library.db
 app/src/main/assets/library.json
+windows/dist/
+windows/data/
+windows/output/
+windows/build/icon.ico
+windows/web/icon.png
+*.spec
+__pycache__/
