@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; frame-src https://drive.google.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<meta name="description" content="البحث في كتابات الأب متى المسكين وأعداد مجلة مرقس — بحث في النص الكامل لكل الصفحات">
+<title>كتابات الأب متى المسكين ومجلة مرقس</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+</head>
+<body>
+<header>
+  <img src="icon.png" class="logo" alt="">
+  <div class="titles">
+    <h1>كتابات الأب متى المسكين ومجلة مرقس</h1>
+    <div id="subtitle" class="badge"></div>
+  </div>
+  <div class="spacer"></div>
+  <a id="lnkApps" class="ghost btn" href="https://github.com/danieldobov-maker/FrMatta-Library-App/releases" target="_blank" rel="noopener" title="تطبيق أندرويد ونسخة ويندوز">⬇ التطبيقات</a>
+  <button id="btnHelp" class="ghost">؟ مساعدة</button>
+</header>
+
+<nav id="tabs">
+  <button data-tab="search" class="active">بحث في النص</button>
+  <button data-tab="books">الكتب</button>
+  <button data-tab="markos">مجلة مرقس</button>
+  <button data-tab="about">عن الأب متى</button>
+</nav>
+
+<main>
+  <section id="side">
+    <div id="searchBar" class="bar">
+      <input id="q" type="search" enterkeyhint="search" placeholder="اكتب كلمة أو عبارة للبحث في جميع الكتب والمجلات">
+      <button id="btnSearch" class="primary">بحث</button>
+    </div>
+    <div id="searchOpts" class="bar small">
+      <label><input type="checkbox" id="phrase"> عبارة مطابقة</label>
+      <select id="scope">
+        <option value="">كل المكتبة</option>
+        <option value="books">كتب الأب متى</option>
+        <option value="markos">مجلة مرقس</option>
+        <option value="about">كتب عن الأب متى</option>
+      </select>
+    </div>
+    <div id="filterBar" class="bar hidden">
+      <input id="filter" type="search" placeholder="تصفية بالعنوان">
+    </div>
+    <div id="status" class="status"></div>
+    <div id="list" class="list"></div>
+  </section>
+
+  <section id="viewer">
+    <div id="viewerBar" class="bar hidden">
+      <button id="btnBack" class="back" title="رجوع للقائمة">→ رجوع</button>
+      <div id="docTitle" class="doc-title"></div>
+      <div class="seg">
+        <button id="btnBook" class="active">📖 الكتاب</button>
+        <button id="btnText">📄 نص الصفحة</button>
+      </div>
+    </div>
+    <div id="pageBar" class="bar small hidden">
+      <button id="btnPrev" title="الصفحة السابقة">‹ السابقة</button>
+      <span>صفحة</span>
+      <input id="pageInput" type="number" min="1" style="width:72px">
+      <span id="pageCount"></span>
+      <button id="btnNext" title="الصفحة التالية">التالية ›</button>
+      <span id="printed" class="muted"></span>
+      <button id="btnToc" class="hidden" title="صفحة فهرس الكتاب">📑 الفهرس</button>
+      <select id="toc" class="hidden"><option value="">العلامات</option></select>
+      <span class="spacer"></span>
+      <a id="lnkDrive" class="btn" target="_blank" rel="noopener" title="فتح الكتاب في جوجل درايف">↗ جوجل درايف</a>
+      <a id="lnkDownload" class="btn" target="_blank" rel="noopener" title="تنزيل ملف PDF">⬇ تنزيل</a>
+    </div>
+    <div id="hint" class="hint hidden"></div>
+    <div id="welcome" class="welcome">
+      <img src="icon.png" alt="">
+      <h2>كتابات الأب متى المسكين ومجلة مرقس</h2>
+      <p id="welcomeInfo"></p>
+      <p class="small">ابحث عن أي كلمة أو عبارة، أو اختر كتابًا أو مقالًا من القوائم.<br>
+      البحث يتجاهل التشكيل والهمزات و«ال» التعريف. أضف * في آخر الكلمة للبحث ببدايتها.</p>
+    </div>
+    <iframe id="pdf" class="hidden" title="الكتاب" allow="fullscreen" referrerpolicy="no-referrer"></iframe>
+    <div id="textView" class="text-view hidden">
+      <div id="textNote" class="small muted"></div>
+      <div id="pageText" class="page-text"></div>
+    </div>
+  </section>
+</main>
+
+<div id="help" class="overlay hidden">
+  <div class="dialog wide">
+    <h3>مساعدة</h3>
+    <ul>
+      <li><b>بحث في النص:</b> يبحث داخل نص جميع الصفحات. اضغط على النتيجة لعرض نص الصفحة مع تمييز كلمات البحث، ثم اضغط «📖 الكتاب» لرؤية الكتاب نفسه.</li>
+      <li><b>عبارة مطابقة:</b> الكلمات متتالية بنفس الترتيب. بدونها تظهر الصفحات التي تحتوي على كل الكلمات.</li>
+      <li><b>*</b> في آخر الكلمة: يبحث بكل الكلمات التي تبدأ بها، مثل: <code>صلي*</code></li>
+      <li><b>الكتاب:</b> يُعرض من جوجل درايف، وعارض جوجل درايف يفتح دائمًا على أول صفحة؛ لذلك يظهر رقم الصفحة المطلوبة أعلى العارض: مرِّر إليها (رقم الصفحة يظهر أسفل العارض أثناء التمرير).</li>
+      <li><b>رقم الصفحة:</b> هو رقم صفحة الملف. وإن كان للكتاب ترقيم مطبوع يظهر بجواره «صفحة الكتاب». زر «📑 الفهرس» يحدد صفحة فهرس الكتاب.</li>
+      <li><b>مجلة مرقس:</b> اختر سنة لعرض مقالات الأب متى فيها، أو اكتب جزءًا من عنوان مقال للبحث في كل السنوات.</li>
+      <li><b>مشاركة:</b> عنوان الصفحة في المتصفح يتغير مع الكتاب والصفحة؛ انسخه لمشاركة الصفحة نفسها.</li>
+      <li><b>التطبيقات:</b> زر «⬇ التطبيقات» لتحميل تطبيق أندرويد (يعمل البحث فيه بدون إنترنت) ونسخة ويندوز.</li>
+    </ul>
+    <div class="row end"><button id="btnHelpClose" class="primary">حسنًا</button></div>
+  </div>
+</div>
+
+<script src="norm.js"></script>
+<script src="vendor/index.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
